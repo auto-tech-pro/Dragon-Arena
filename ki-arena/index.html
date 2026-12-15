@@ -1651,7 +1651,7 @@ function netSendInputs(N,force){const now=performance.now();if(!force&&now-N.las
 function netRecv(d){const N=NET.cur||NET.last;if(!N||d.slice(1,7)!==N.tag)return;let a;try{a=JSON.parse(d.slice(7));}catch(e){return;}
  if(!Array.isArray(a))return;
  if(d[0]==='I'){const r=1-N.side;if(a[0]>N.acked)N.acked=a[0]|0;let t=a[1]|0;
-  for(let i=2;i<a.length;i++,t++){const k=a[i];if(t>=N.tick&&N.buf[r][t]===undefined&&Array.isArray(k))N.buf[r][t]=[k[0]|0,clamp(k[1]|0,-100,100),clamp(k[2]|0,-100,100)];}
+  for(let i=2;i<a.length;i++,t++){const k=a[i];if(t>=N.tick&&N.buf[r][t]===undefined&&Array.isArray(k))N.buf[r][t]=[k[0]&255,clamp(k[1]|0,-150,150),clamp(k[2]|0,-150,150)];}
   while(N.buf[r][N.rcv+1]!==undefined)N.rcv++;}
  else if(d[0]==='S'&&N.side===1){N.host[a[0]]=a[1];netCheck(N,a[0]);}}
 function snapOf(g){const a=[g.timer,SEED];for(const f of g.fs)a.push(f.x,f.z,f.hp,f.ki,f.guard);return a;}
@@ -1665,7 +1665,7 @@ function netTick(dt){const g=G,N=g.net;
  N.acc=Math.min(N.acc+dt*g.slow,STEP*8);let n=0;
  while(N.acc>=STEP&&n<8&&g.phase!=='done'&&G===g){
   while(N.sent<=N.tick+N.delay){const L=N.local;let b=N.pend;N.pend=0;if(L.block)b|=64;if(L.charge)b|=128;
-   N.buf[N.side][N.sent]=[b,Math.round(L.mx*100),Math.round(L.mz*100)];N.sent++;}
+   N.buf[N.side][N.sent]=[b,clamp(Math.round(L.mx*100),-150,150),clamp(Math.round(L.mz*100),-150,150)];N.sent++;}
   const k0=N.buf[0][N.tick],k1=N.buf[1][N.tick];if(k0===undefined||k1===undefined)break;
   seeded(()=>{applyPkt(g.fs[0],k0);applyPkt(g.fs[1],k1);step(STEP);});
   delete N.buf[0][N.tick-120];delete N.buf[1][N.tick-120];
