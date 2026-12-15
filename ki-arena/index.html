@@ -291,7 +291,7 @@ kbd{font-family:var(--font-d);font-size:12px;color:var(--ink);background:#0d0a20
     <button class="mode go" data-mode="quick" type="button"><h3>Quick Fight</h3><p>One match against the CPU. Pick the rival and the difficulty.</p></button>
     <button class="mode go" data-mode="training" type="button"><h3>Training</h3><p>A rival that never fights back. No timer, ki refills.</p></button>
     <button class="mode go" data-mode="ranked" type="button"><h3>Ranked 1v1</h3><p>Climb from Bronze to Legend against real players.</p><span class="pill" id="rankPill">Online</span></button>
-    <button class="mode go" data-mode="casual" type="button"><h3>Casual</h3><p>Quick Match, or a room code to fight a friend.</p><span class="pill">Online</span></button>
+    <button class="mode go" data-mode="casual" type="button"><h3>Play a Friend</h3><p>Fight a friend online. Make a room and send them the code.</p><span class="pill">Online</span></button>
   </div>
   <div class="rowb"><button class="btn alt sm" id="btnHow" type="button">How to play</button><button class="btn alt sm" id="btnBoard" type="button">Leaderboard</button><button class="btn alt sm" id="btnNameEdit" type="button">Name</button><button class="btn alt sm" id="btnCtrl2" type="button">Controls</button><button class="btn alt sm" data-go="sTitle" type="button">Back</button></div>
 </div>
@@ -345,7 +345,7 @@ kbd{font-family:var(--font-d);font-size:12px;color:var(--ink);background:#0d0a20
   <h2 style="font-size:28px" id="waitT">Connecting…</h2>
   <div id="waitCode" class="logo hide"></div>
   <div class="credit" id="waitS"></div>
-  <div class="rowb"><button class="btn alt sm" id="btnCancel" type="button">Cancel</button></div>
+  <div class="rowb"><button class="btn sm hide" id="btnShare" type="button">Share invite</button><button class="btn alt sm" id="btnCancel" type="button">Cancel</button></div>
 </div>
 
 <div class="screen hide" id="sBoard">
@@ -369,7 +369,32 @@ const rgba=(h,a)=>{const c=hexRgb(h);return `rgba(${c[0]},${c[1]},${c[2]},${a})`
 // Online matches run the same battle on both phones. Inside a battle step, Math.random is swapped for this seeded one so both sides roll the same numbers.
 const RR=Math.random.bind(Math);let SEED=1;
 function srand(){SEED=SEED+0x6D2B79F5|0;let t=Math.imul(SEED^SEED>>>15,1|SEED);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;}
-function seeded(fn){const m=Math.random;Math.random=srand;try{return fn();}finally{Math.random=m;}}
+// Same-on-every-phone math. Online matches run the battle on both phones, and an iPhone (Safari) and an Android
+// (Chrome) can give Math.sin/cos/atan2/exp answers that differ in the last digit, which grows into a different fight.
+// Inside a battle step these plain-arithmetic versions replace them, so both phones compute bit-for-bit the same thing.
+const DM=(()=>{
+ const PI=3.141592653589793,HP1=1.5707963267948966,HP2=6.123233995736766e-17,QP=0.7853981633974483,LN2H=0.6931471803691238,LN2L=1.9082149292705877e-10,LN2=0.6931471805599453;
+ const ks=x=>{const z=x*x;return x+x*z*(-1/6+z*(1/120+z*(-1/5040+z*(1/362880+z*(-1/39916800+z*(1/6227020800+z*(-1/1307674368000)))))));};
+ const kc=x=>{const z=x*x;return 1+z*(-.5+z*(1/24+z*(-1/720+z*(1/40320+z*(-1/3628800+z*(1/479001600+z*(-1/87178291200+z*(1/20922789888000))))))));};
+ const red=x=>{const k=Math.round(x/HP1);return[(x-k*HP1)-k*HP2,((k%4)+4)%4];};
+ const sin=x=>{x=+x;if(!isFinite(x))return NaN;if(x===0)return x;const[r,q]=red(x);return q===0?ks(r):q===1?kc(r):q===2?-ks(r):-kc(r);};
+ const cos=x=>{x=+x;if(!isFinite(x))return NaN;const[r,q]=red(x);return q===0?kc(r):q===1?-ks(r):q===2?-kc(r):ks(r);};
+ const ats=u=>{const z=u*u;let s=0;for(let n=23;n>=0;n--)s=(n%2?-1:1)/(2*n+1)+z*s;return u*s;};
+ const at01=t=>t>0.41421356237309503?QP+ats((t-1)/(t+1)):ats(t);
+ const atan=x=>{x=+x;if(x!==x)return NaN;if(x===0)return x;const n=x<0;if(n)x=-x;const r=x>1?HP1-at01(1/x)+HP2:at01(x);return n?-r:r;};
+ const atan2=(y,x)=>{y=+y;x=+x;if(y!==y||x!==x)return NaN;if(x===0&&y===0)return 0;if(x===0)return y>0?HP1:-HP1;const a=atan(y/x);if(x>0)return a;return y>=0?a+PI:a-PI;};
+ const tan=x=>sin(x)/cos(x);
+ const hypot=(...a)=>{let s=0;for(const v of a){const w=+v;if(w===Infinity||w===-Infinity)return Infinity;s+=w*w;}return Math.sqrt(s);};
+ const exp=x=>{x=+x;if(x!==x)return NaN;if(x>709.7)return Infinity;if(x<-745.2)return 0;const k=Math.round(x/LN2),r=(x-k*LN2H)-k*LN2L;
+  let s=1;for(let n=22;n>=1;n--)s=1+s*r/n;let i=k;while(i>0){s*=2;i--;}while(i<0){s*=.5;i++;}return s;};
+ const log=x=>{x=+x;if(x!==x||x<0)return NaN;if(x===0)return -Infinity;if(x===Infinity)return x;let e=0;while(x>=1.4142135623730951){x*=.5;e++;}while(x<0.7071067811865476){x*=2;e--;}
+  const u=(x-1)/(x+1),z=u*u;let s=0;for(let n=24;n>=0;n--)s=1/(2*n+1)+z*s;return 2*u*s+e*LN2;};
+ const pow=(a,b)=>{a=+a;b=+b;if(b===0)return 1;if(Number.isInteger(b)&&Math.abs(b)<=64){let r=1,p=a,n=Math.abs(b);while(n>0){if(n&1)r*=p;p*=p;n>>=1;}return b<0?1/r:r;}
+  if(a<0)return NaN;if(a===0)return b>0?0:Infinity;return exp(b*log(a));};
+ return{sin,cos,tan,atan,atan2,hypot,exp,log,pow};})();
+const NATM={};for(const k in DM)NATM[k]=Math[k];
+let SEEDED_DEPTH=0;
+function seeded(fn){const m=Math.random;Math.random=srand;if(SEEDED_DEPTH++===0)Object.assign(Math,DM);try{return fn();}finally{Math.random=m;if(--SEEDED_DEPTH===0)Object.assign(Math,NATM);}}
 
 // ====================================================== ROSTER (swappable data: the private family build drops its own list in here)
 const ROSTER=[
@@ -1339,7 +1364,7 @@ function champion(o,L){const pid=o.pid,r=BYID[pid],u=loadUnl(),news=[];u.titles+
  showOnly('sRes');refreshLeagueMsg();sfx('champ');}
 
 const SEL={mode:'quick',pid:'raiko',oid:'random',diff:'normal',aw:false,skin:'',lg:'std'};
-function openSelect(mode){SEL.mode=mode;$('#selTitle').textContent=mode==='league'?'The League: pick your fighter':mode==='training'?'Training: pick your fighter':mode==='ranked'?'Ranked: pick your fighter':mode==='casual'?'Casual: pick your fighter':'Quick Fight: pick your fighter';$('#btnFight').textContent=mode==='ranked'?'FIND MATCH':mode==='casual'?'NEXT':'FIGHT';
+function openSelect(mode){SEL.mode=mode;$('#selTitle').textContent=mode==='league'?'The League: pick your fighter':mode==='training'?'Training: pick your fighter':mode==='ranked'?'Ranked: pick your fighter':mode==='casual'?'Play a Friend: pick your fighter':'Quick Fight: pick your fighter';$('#btnFight').textContent=mode==='ranked'?'FIND MATCH':mode==='casual'?'NEXT':'FIGHT';
  const UN=loadUnl();if(!UN.shadow.includes(SEL.pid))SEL.skin='';const gr=$('#grid');gr.innerHTML='';ROSTER.forEach(r=>{const b=document.createElement('button');b.type='button';b.className='tile'+(r.id===SEL.pid?' on':'')+(UN.won.includes(r.id)?' champd':'');b.innerHTML=`<img src="${SPR_SRC[r.id].f}" alt=""><b>${r.name}</b>`;b.onclick=()=>{if(SEL.pid!==r.id)SEL.skin='';SEL.pid=r.id;SEL.aw=false;sfx('ui');openSelect(mode);};gr.appendChild(b);});
  const r=BYID[SEL.pid],K=TOUCH?['A1','A2','A3']:['1','2','3'];
  let h=`<canvas class="big prev" id="selPrev" style="--c:${r.color}" aria-label="${r.name} move preview"></canvas><div><h2>${r.name}</h2><div class="role">${r.el} · ${r.role}</div></div><div style="font-size:12px;color:var(--dim)">Health ${r.hp} · Speed ${r.spd.toFixed(1)}</div>`;
@@ -1405,7 +1430,7 @@ function snd(){muted=!muted;if(!muted)audioOn();$('#btnSnd').textContent=$('#btn
 $('#btnFs').onclick=fs;$('#btnFs2').onclick=fs;$('#btnSnd').onclick=snd;$('#btnSnd2').onclick=snd;
 $('#btnPlay').onclick=()=>{audioOn();sfx('ui');refreshLeagueMsg();showOnly('sMenu');};
 $$('[data-go]').forEach(b=>b.onclick=()=>{sfx('ui');showOnly(b.dataset.go);});
-$$('.mode.go').forEach(b=>b.onclick=()=>{audioOn();sfx('ui');const m=b.dataset.mode;if(m==='tutorial'){startTutorial();return;}if(m==='ranked'||m==='casual'){if(!onlineReady()){soonTile(b);return;}goOnline(m);return;}if(m==='league'&&leagueResume())return;openSelect(m);});
+$$('.mode.go').forEach(b=>b.onclick=()=>{audioOn();sfx('ui');const m=b.dataset.mode;if(m==='tutorial'){startTutorial();return;}if(m==='ranked'||m==='casual'){if(m==='ranked'&&!ladderReady()){soonTile(b);return;}goOnline(m);return;}if(m==='league'&&leagueResume())return;openSelect(m);});
 $('#btnFight').onclick=()=>{audioOn();const m=SEL.mode,pid=SEL.pid;if(m==='ranked'){netQueue('ranked');return;}if(m==='casual'){sfx('ui');showOnly('sCasual');return;}if(m==='league'){const L={pid,idx:0,champ:SEL.lg==='champ'&&loadUnl().champ,skin:SEL.skin||''};saveLeague(L);launch(leagueOpts(L));}
  else if(m==='training')launch({mode:m,pid,oid:pickRandom(pid),diff:'dummy',skin:SEL.skin||''});else launch({mode:m,pid,oid:SEL.oid==='random'?pickRandom(pid):SEL.oid,diff:SEL.diff,skin:SEL.skin||''});};
 $('#btnHow').onclick=()=>{sfx('ui');$('#pauseT').textContent='How to play';$('#helpBox').innerHTML=helpHtml();$('#btnQuit').classList.add('hide');$('#btnResume').textContent='Back';showOnly('sPause');};
@@ -1414,20 +1439,143 @@ $('#btnQuit').onclick=()=>{$('#coach').classList.add('hide');if(G&&G.net){nsend(
 $('#pauseBtn').onclick=()=>pause(true);
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&!G.net&&G.phase!=='done'&&!paused)pause(true);});
 
-// ====================================================== ONLINE (lockstep over a free relay)
-// Both phones run the same battle. Each side sends only its button presses and stick for every tick;
-// a tick runs once both sides' input for it has arrived. DELAY ticks of input lag hide the network trip.
-const DEFAULT_RELAY='';   // wss://…/ws of the deployed relay
+// ====================================================== ONLINE
+// Friend rooms: both phones run the same battle (lockstep). Each side sends only its button presses and stick, and a
+// tick runs once both sides' input for it has arrived. A short input delay, measured from the real connection when the
+// room opens, hides the network trip and is the same for both players.
+// Messages travel through free public MQTT servers over secure websockets: no server of ours, no account, any network.
+// Ranked and Quick Match still need the ladder server in ki-arena/relay (not deployed yet), so they stay "Coming soon".
+const DEFAULT_RELAY='';   // wss://…/ws of the deployed ladder server (Ranked, Quick Match, Leaderboard)
 const HOSTED_URL='';      // where the playable online version lives
-const DELAY=6,SEND_MS=45,SYNC_EVERY=120;
-const NET={ws:null,ready:false,me:null,cur:null,mode:null,afterName:null,rematch:false};
+const SEND_MS=45,SYNC_EVERY=120,STALL_LOST=20,NETV=2;
+const BROKERS=(window.KI_BROKERS||['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt','wss://mqtt.eclipseprojects.io/mqtt']);
+const NET={ws:null,ready:false,me:null,cur:null,mode:null,afterName:null,rematch:false,invite:null};
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function relayUrl(){let u='';try{u=new URLSearchParams(location.search).get('relay')||localStorage.getItem('kiarena.relay')||'';}catch(e){}return u||DEFAULT_RELAY;}
 function myId(){try{let id=localStorage.getItem('kiarena.pid');if(!id){id=(crypto.randomUUID?crypto.randomUUID():'p'+Date.now()+String(RR()).slice(2));localStorage.setItem('kiarena.pid',id);}return id;}catch(e){return NET.tmpId||(NET.tmpId='p'+Date.now()+String(RR()).slice(2));}}
 function myName(){try{return localStorage.getItem('kiarena.name')||NET.tmpName||'';}catch(e){return NET.tmpName||'';}}
 function setName(n){NET.tmpName=n;try{localStorage.setItem('kiarena.name',n);}catch(e){}}
-function nsend(o){if(NET.ws&&NET.ws.readyState===1)NET.ws.send(typeof o==='string'?o:JSON.stringify(o));}
+const cleanName=s=>String(s||'').replace(/[^\w \-.!?]/g,'').trim().slice(0,14)||'Fighter';
+function nsend(o){
+ if(RM.code){if(typeof o==='string'){rmSend(o);return;}
+  if(o.t==='leave'||o.t==='cancel')rmLeave(true);else if(o.t==='rematch')rmRematch(o.fid);return;}
+ if(NET.ws&&NET.ws.readyState===1)NET.ws.send(typeof o==='string'?o:JSON.stringify(o));}
 
+// ---------- tiny MQTT 3.1.1 client over a websocket (QoS 0 only: lost messages are re-sent by the game itself)
+const U8=s=>{const a=[];for(let i=0;i<s.length;i++){let c=s.charCodeAt(i);if(c>=0xd800&&c<0xdc00&&i+1<s.length){c=0x10000+((c-0xd800)<<10)+(s.charCodeAt(++i)-0xdc00);}
+ if(c<128)a.push(c);else if(c<2048)a.push(192|c>>6,128|c&63);else if(c<65536)a.push(224|c>>12,128|c>>6&63,128|c&63);else a.push(240|c>>18,128|c>>12&63,128|c>>6&63,128|c&63);}return a;};
+const S8=(b,i,j)=>{let s='';while(i<j){let c=b[i++];if(c>=240){c=(c&7)<<18|(b[i++]&63)<<12|(b[i++]&63)<<6|b[i++]&63;c-=0x10000;s+=String.fromCharCode(0xd800+(c>>10),0xdc00+(c&1023));continue;}
+ if(c>=224)c=(c&15)<<12|(b[i++]&63)<<6|b[i++]&63;else if(c>=192)c=(c&31)<<6|b[i++]&63;s+=String.fromCharCode(c);}return s;};
+function Mqtt(url,onMsg,onUp){
+ const C={url,up:false,ws:null,subs:new Set(),dead:false,tries:0,rx:0,pid:1};
+ const vlen=n=>{const a=[];do{let b=n%128;n=Math.floor(n/128);if(n>0)b|=128;a.push(b);}while(n>0);return a;};
+ const str=s=>{const b=U8(s);return[b.length>>8,b.length&255].concat(b);};
+ const pkt=(h,body)=>{const L=vlen(body.length),o=new Uint8Array(1+L.length+body.length);o[0]=h;o.set(L,1);o.set(body,1+L.length);return o;};
+ const raw=p=>{try{if(C.ws&&C.ws.readyState===1)C.ws.send(p);}catch(e){}};
+ const subPkt=t=>{C.pid=C.pid%65535+1;return pkt(0x82,[C.pid>>8,C.pid&255].concat(str(t),[0]));};
+ let buf=new Uint8Array(0),ka=0,cto=0,rto=0;
+ function parse(){let i=0;
+  while(buf.length-i>=2){let mul=1,len=0,j=i+1,b;do{if(j>=buf.length)return keep(i);b=buf[j++];len+=(b&127)*mul;mul*=128;}while(b&128);
+   if(buf.length<j+len)return keep(i);const hb=buf[i],h=hb>>4,s=j,e=j+len;i=e;
+   if(h===2){if(buf[s+1]===0){C.up=true;C.tries=0;clearTimeout(cto);C.subs.forEach(t=>raw(subPkt(t)));onUp&&onUp(C,true);}else C.ws.close();}
+   else if(h===3){const q=(hb>>1)&3;const tl=buf[s]<<8|buf[s+1];const topic=S8(buf,s+2,s+2+tl);let p=s+2+tl;if(q)p+=2;onMsg(C,topic,S8(buf,p,e));}}
+  keep(i);}
+ function keep(i){buf=buf.slice(i);}
+ function open(){if(C.dead)return;let ws;try{ws=new WebSocket(url,'mqtt');}catch(e){later();return;}C.ws=ws;ws.binaryType='arraybuffer';buf=new Uint8Array(0);
+  cto=setTimeout(()=>{try{ws.close();}catch(e){}},7000);
+  ws.onopen=()=>{const id='ka'+Math.random().toString(36).slice(2,12);raw(pkt(0x10,str('MQTT').concat([4,2,0,30],str(id))));};
+  ws.onmessage=ev=>{C.rx=Date.now();const d=new Uint8Array(ev.data);const n=new Uint8Array(buf.length+d.length);n.set(buf);n.set(d,buf.length);buf=n;parse();};
+  ws.onclose=ws.onerror=()=>{if(C.ws!==ws)return;C.ws=null;clearTimeout(cto);const was=C.up;C.up=false;if(was&&onUp)onUp(C,false);later();};}
+ function later(){if(C.dead)return;clearTimeout(rto);rto=setTimeout(open,Math.min(4000,600*(1<<Math.min(3,C.tries++))));}
+ C.kick=()=>{if(!C.dead&&!C.up&&!C.ws){clearTimeout(rto);open();}};
+ C.sub=t=>{C.subs.add(t);if(C.up)raw(subPkt(t));};
+ C.pub=(t,s)=>{if(C.up)raw(pkt(0x30,str(t).concat(U8(s))));};
+ C.close=()=>{C.dead=true;clearTimeout(rto);clearTimeout(cto);clearInterval(ka);const w=C.ws;C.ws=null;C.up=false;if(w){try{if(w.readyState===1)w.send(new Uint8Array([0xe0,0]));w.close();}catch(e){}}};
+ ka=setInterval(()=>{if(C.up){raw(new Uint8Array([0xc0,0]));if(Date.now()-C.rx>50000){try{C.ws.close();}catch(e){}}}},20000);
+ open();return C;}
+
+// ---------- friend rooms
+const RM={code:null};
+const TP=c=>'kiarena/v'+NETV+'/'+c+'/';
+const rid=n=>{const a='abcdefghijkmnpqrstuvwxyz23456789';let s='';for(let i=0;i<n;i++)s+=a[(RR()*a.length)|0];return s;};
+function rmReset(){RM.code=null;RM.role=null;RM.list=[];RM.b=null;RM.sid=null;RM.gid=null;RM.foe=null;RM.stage='idle';RM.rtts=[];RM.pingT={};RM.heard=0;RM.hb=0;RM.mine=false;RM.theirs=false;RM.match=null;RM.go=false;RM.t0=0;RM.delay=6;}
+rmReset();
+function rmClose(){(RM.list||[]).forEach(c=>c.close());clearInterval(RM.iv);rmReset();}
+function rmBrokers(onUp){RM.list=BROKERS.map(u=>Mqtt(u,rmOnMsg,(c,up)=>{if(up&&onUp)onUp(c);if(c===RM.b)rmNetState();}));}
+function rmIn(){return RM.role==='host'?TP(RM.code)+'h':TP(RM.code)+'g/'+RM.gid;}
+function rmOut(){return RM.role==='host'?TP(RM.code)+'g/'+RM.gid:TP(RM.code)+'h';}
+function rmSend(s){if(!RM.b||!RM.sid)return;RM.b.pub(rmOut(),RM.sid+'|'+(typeof s==='string'?s:JSON.stringify(s)));}
+function rmPick(c){RM.b=c;RM.list.forEach(o=>{if(o!==c)o.close();});RM.list=[c];}
+function rmJson(s){try{const o=JSON.parse(s);return o&&typeof o==='object'?o:null;}catch(e){return null;}}
+function rmFoe(o){return{name:cleanName(o.name),fid:BYID[o.fid]?o.fid:ROSTER[0].id};}
+function rmCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<4;i++)s+=a[(RR()*a.length)|0];return s;}
+function rmInvite(code){const u=location.origin+location.pathname+'?room='+code;return u;}
+function rmHost(){rmClose();RM.code=rmCode();RM.role='host';RM.stage='open';RM.t0=Date.now();RM.me={name:myName(),fid:SEL.pid};
+ waitScreen('Opening a room…','Connecting to the online service.');
+ rmBrokers(c=>{c.sub(rmIn());if(RM.stage==='open'&&!RM.shown){RM.shown=true;rmShowCode();}});
+ RM.iv=setInterval(rmTimer,500);}
+function rmShowCode(){waitScreen('Room code',`Send this code to your friend. On their phone: <b>Play a Friend → Join room</b>, or open the invite link.<br>Fighting as ${esc(BYID[RM.me.fid].name)}`,RM.code);$('#btnShare').classList.remove('hide');}
+function rmJoin(code){rmClose();RM.code=code;RM.role='guest';RM.gid=rid(6);RM.stage='joining';RM.t0=Date.now();RM.me={name:myName(),fid:SEL.pid};
+ waitScreen('Joining room '+code+'…','Looking for your friend\'s room.');
+ rmBrokers(c=>{c.sub(rmIn());rmKnock(c);});RM.iv=setInterval(rmTimer,500);}
+function rmKnock(c){c.pub(TP(RM.code)+'h','J|'+JSON.stringify({v:NETV,gid:RM.gid,name:RM.me.name,fid:RM.me.fid}));}
+function rmTimer(){const now=Date.now(),age=now-RM.t0;
+ if(RM.stage==='open'){if(!RM.shown&&age>9000){rmClose();onlineError('Could not reach the online service. Check your internet, then try again.');}return;}
+ if(RM.stage==='joining'){if(!RM.list.some(c=>c.up)&&age>9000){rmClose();onlineError('Could not reach the online service. Check your internet, then try again.');return;}
+  if(age>25000){const c=RM.code;rmClose();onlineError(`No room found with code <b>${esc(c)}</b>. Check the code, and make sure your friend's phone is still showing it.`);return;}
+  if(now-(RM.lk||0)>=1000){RM.lk=now;RM.list.forEach(c=>{if(c.up)rmKnock(c);});}return;}
+ // lobby, match and results: keep in touch and notice a friend who has gone
+ if(RM.b&&RM.b.up&&now-RM.hb>2000&&!(NET.cur&&G&&G.net===NET.cur&&G.phase!=='done')){RM.hb=now;rmSend({t:'hb'});}
+ if(RM.stage==='lobby'&&RM.role==='host'){if(RM.rtts.length<5){if(now-(RM.lp||0)>300){RM.lp=now;const n=Object.keys(RM.pingT).length;RM.pingT[n]=now;rmSend({t:'ping',n});}
+  }else rmStartMatch();}
+ if(RM.match&&!RM.go&&RM.role==='host'&&now-(RM.mt||0)>800){RM.mt=now;rmSend(RM.match);}
+ const inMatch=NET.cur&&G&&G.net===NET.cur&&G.phase!=='done';
+ if(!inMatch&&RM.b&&RM.b.up&&now-RM.heard>15000)rmGone();}
+function rmGone(){const st=RM.stage;rmClose();if(!$('#sRes').classList.contains('hide'))netFoeLeft();else if(st==='lobby'||!$('#sWait').classList.contains('hide')||$('#vs')&&!$('#vs').classList.contains('hide')){NET.cur=null;onlineError('Your friend left the room.');}}
+function rmLeave(tell){if(tell&&RM.sid)rmSend({t:'leave'});const L=RM.list;RM.list=[];clearInterval(RM.iv);setTimeout(()=>(L||[]).forEach(c=>c.close()),250);rmReset();}
+function rmOnMsg(c,topic,text){if(!RM.code||topic!==rmIn())return;
+ if(text[1]==='|'&&!RM.sid){const tag=text[0],o=rmJson(text.slice(2));if(!o)return;
+  if(tag==='J'&&RM.role==='host'&&RM.stage==='open'){
+   if(o.v!==NETV){c.pub(TP(RM.code)+'g/'+String(o.gid).slice(0,8),'X|{}');return;}
+   RM.gid=String(o.gid||'').replace(/[^a-z0-9]/g,'').slice(0,8);if(!RM.gid)return;RM.sid=rid(8);RM.foe=rmFoe(o);rmPick(c);RM.stage='lobby';RM.heard=Date.now();
+   c.pub(rmOut(),'W|'+JSON.stringify({sid:RM.sid,name:RM.me.name,fid:RM.me.fid}));
+   $('#btnShare').classList.add('hide');waitScreen('Room '+RM.code,`${esc(RM.foe.name)} joined as ${esc(BYID[RM.foe.fid].name)}. Checking the connection…`);}
+  else if(tag==='W'&&RM.role==='guest'&&RM.stage==='joining'){RM.sid=String(o.sid||'').slice(0,12);RM.foe=rmFoe(o);rmPick(c);RM.stage='lobby';RM.heard=Date.now();
+   waitScreen('Room '+RM.code,`Joined ${esc(RM.foe.name)} (${esc(BYID[RM.foe.fid].name)}). Checking the connection…`);}
+  else if(tag==='X'&&RM.role==='guest'){rmClose();onlineError('Your friend has a different version of the game. Both of you reload the page, then try again.');}
+  return;}
+ if(text.startsWith('J|')&&RM.role==='host'){const o=rmJson(text.slice(2));if(o&&o.gid&&o.gid!==RM.gid)c.pub(TP(RM.code)+'g/'+String(o.gid).slice(0,8),'F|{}');
+  else if(o&&o.gid===RM.gid)c.pub(rmOut(),'W|'+JSON.stringify({sid:RM.sid,name:RM.me.name,fid:RM.me.fid}));return;}
+ if(text.startsWith('F|')&&RM.role==='guest'&&!RM.sid){rmClose();onlineError('That room already has two players.');return;}
+ if(!RM.sid||c!==RM.b||!text.startsWith(RM.sid+'|'))return;
+ RM.heard=Date.now();const d=text.slice(RM.sid.length+1),k=d.charCodeAt(0);
+ if(k===73||k===83){netRecv(d);return;}
+ const m=rmJson(d);if(!m)return;
+ switch(m.t){
+  case 'ping':rmSend({t:'pong',n:m.n});break;
+  case 'pong':if(RM.pingT[m.n]&&RM.rtts.length<5)RM.rtts.push(Date.now()-RM.pingT[m.n]);break;
+  case 'match':if(RM.role==='guest'){rmSend({t:'go',mid:m.mid});if(m.mid!==RM.lastMid){RM.lastMid=m.mid;RM.stage='match';RM.mine=RM.theirs=false;
+   netStart({side:1,mid:String(m.mid),seed:m.seed|0,mode:'room',fids:[BYID[m.fids&&m.fids[0]]?m.fids[0]:ROSTER[0].id,BYID[m.fids&&m.fids[1]]?m.fids[1]:ROSTER[0].id],
+    names:[cleanName(m.names&&m.names[0]),cleanName(m.names&&m.names[1])],ratings:[0,0],delay:clamp(m.delay|0,2,15)});}}break;
+  case 'go':if(RM.match&&m.mid===RM.match.mid)RM.go=true;break;
+  case 'rematch':RM.theirs=true;if(m.fid&&BYID[m.fid])RM.foe.fid=m.fid;rmRematchCheck();break;
+  case 'leave':{const st=RM.stage;rmClose();if(NET.cur&&G&&G.net===NET.cur&&G.phase!=='done')netFoeLeft();else if(!$('#sRes').classList.contains('hide'))netFoeLeft();else if(st)onlineError('Your friend left the room.');}break;
+ }}
+function rmStartMatch(){const r=RM.rtts.slice().sort((a,b)=>a-b),worst=r[r.length-1],med=r[r.length>>1];
+ // input delay in ticks: half the round trip plus room for jitter, the same for both players
+ RM.delay=clamp(Math.ceil((med/2+(worst-med)/2+30)/(STEP*1000))+1,3,14);rmNewMatch();}
+function rmNewMatch(){const mid=rid(12),seed=(RR()*2147483647)|0||1;RM.stage='match';RM.mine=RM.theirs=false;RM.go=false;
+ const fids=[RM.me.fid,RM.foe.fid],names=[cleanName(RM.me.name),RM.foe.name];
+ RM.match={t:'match',mid,seed,fids,names,delay:RM.delay};RM.mt=Date.now();rmSend(RM.match);
+ netStart({side:0,mid,seed,mode:'room',fids,names,ratings:[0,0],delay:RM.delay});}
+function rmRematch(fid){if(!RM.sid)return;RM.mine=true;if(fid&&BYID[fid])RM.me.fid=fid;rmSend({t:'rematch',fid:RM.me.fid});rmRematchCheck();}
+function rmRematchCheck(){if(RM.theirs&&!RM.mine&&!$('#sRes').classList.contains('hide')){const r=$('#resR');r.classList.remove('hide');r.textContent='Your opponent wants a rematch.';}
+ if(RM.mine&&RM.theirs&&RM.role==='host')rmNewMatch();}
+function rmNetState(){const N=NET.cur;if(!N)return;const down=RM.b&&!RM.b.up;$('#netst').textContent=down?'Reconnecting…':'Waiting for opponent…';}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)(RM.list||[]).forEach(c=>c.kick());});
+addEventListener('online',()=>(RM.list||[]).forEach(c=>c.kick()));
+
+// ---------- ladder server (Ranked, Quick Match, Leaderboard): only when ki-arena/relay is deployed
 function netConnect(){return new Promise((res,rej)=>{
  if(NET.ws&&NET.ws.readyState===1&&NET.ready){nsend({t:'hello',id:myId(),name:myName()});return res();}
  const url=relayUrl();if(!url)return rej('nourl');
@@ -1447,25 +1595,28 @@ function netConnect(){return new Promise((res,rej)=>{
 function rankPill(){const m=NET.me;if(m&&m.w+m.l>0)$('#rankPill').textContent=`${m.tier} · ${m.rating}`;}
 
 // ---------- screens
-function waitScreen(title,sub,code){$('#waitT').textContent=title;$('#waitS').innerHTML=sub||'';const c=$('#waitCode');c.textContent=code||'';c.classList.toggle('hide',!code);$('#btnCancel').textContent='Cancel';showOnly('sWait');}
+function waitScreen(title,sub,code){$('#waitT').textContent=title;$('#waitS').innerHTML=sub||'';const c=$('#waitCode');c.textContent=code||'';c.classList.toggle('hide',!code);$('#btnShare').classList.add('hide');$('#btnCancel').textContent='Cancel';showOnly('sWait');}
 function onlineError(why){
  const hosted=HOSTED_URL&&!location.href.startsWith(HOSTED_URL);
- const msg=typeof why==='string'&&why.length>12?esc(why):
+ const msg=typeof why==='string'&&why.length>12?why:
   (why==='nourl'?'The online server is not set up yet.':'Could not reach the online server. Check your internet and try again.')+
   (hosted?`<br>If you are playing inside Claude, online only works on the hosted game:<br><a href="${HOSTED_URL}" target="_blank" rel="noopener" style="color:var(--ki)">${esc(HOSTED_URL)}</a>`:'');
- $('#waitT').textContent='Online';$('#waitS').innerHTML=msg;$('#waitCode').classList.add('hide');$('#btnCancel').textContent='Back';showOnly('sWait');}
+ $('#waitT').textContent='Online';$('#waitS').innerHTML=msg;$('#waitCode').classList.add('hide');$('#btnShare').classList.add('hide');$('#btnCancel').textContent='Back';showOnly('sWait');}
 function askName(then){NET.afterName=then||null;$('#nameIn').value=myName();$('#nameErr').textContent='';showOnly('sName');setTimeout(()=>{try{$('#nameIn').focus();}catch(e){}},50);}
-function onlineReady(){return !!relayUrl();}
-function markOnline(){const on=onlineReady();$$('.mode[data-mode="ranked"],.mode[data-mode="casual"]').forEach(b=>{b.classList.toggle('lock',!on);const pl=b.querySelector('.pill');if(pl&&!on)pl.textContent='Coming soon';if(!on)b.querySelector('p').textContent=b.dataset.mode==='ranked'?'Ranked online play is coming soon.':'Online matches with friends are coming soon.';});}
-function soonTile(b){b.classList.remove('nudge');void b.offsetWidth;b.classList.add('nudge');announce('COMING SOON','Online play is not live yet. Try The League!',1500);}
+function onlineReady(){return true;}
+function ladderReady(){return !!relayUrl();}
+function markOnline(){const on=ladderReady(),b=$('.mode[data-mode="ranked"]'),q=$('#btnQM');
+ b.classList.toggle('lock',!on);if(!on){b.querySelector('.pill').textContent='Coming soon';b.querySelector('p').textContent='Ranked online play is coming soon.';}
+ q.classList.toggle('lock',!on);if(!on)q.querySelector('p').textContent='Coming soon. Make a room and send the code to a friend.';
+ const c=$('.mode[data-mode="casual"]');if(NET.invite){c.querySelector('.pill').textContent='Invite: '+NET.invite;c.classList.add('nudge');}}
+function soonTile(b){b.classList.remove('nudge');void b.offsetWidth;b.classList.add('nudge');announce('COMING SOON','Ranked needs the ladder server. Play a Friend works now!',1500);}
 function goOnline(mode){NET.mode=mode;if(!myName()){askName(()=>openSelect(mode));return;}openSelect(mode);}
 async function netGo(msg,waitT,waitS){waitScreen('Connecting…','');try{await netConnect();}catch(e){onlineError(e);return false;}waitScreen(waitT,waitS);nsend(msg);return true;}
 function netQueue(mode){NET.mode=mode;return netGo({t:'queue',mode,fid:SEL.pid},mode==='ranked'?'Finding a ranked opponent…':'Finding an opponent…',mode==='ranked'&&NET.me?`You: ${esc(myName())} · ${NET.me.tier} · ${NET.me.rating}`:`Fighting as ${esc(BYID[SEL.pid].name)}`);}
 
 function netMsg(m){switch(m.t){
  case 'queued':break;
- case 'room':waitScreen('Room code',`Send this code to your friend. They tap <b>Casual → Join room</b>.<br>Fighting as ${esc(BYID[SEL.pid].name)}`,m.code);break;
- case 'err':onlineError(m.msg);break;
+ case 'err':onlineError(esc(m.msg));break;
  case 'match':netStart(m);break;
  case 'foe_left':netFoeLeft();break;
  case 'rated':NET.me=Object.assign(NET.me||{},m);rankPill();showRated(m);break;
@@ -1478,24 +1629,33 @@ function renderBoard(m){
  const rows=m.rows.map((r,i)=>`<div class="r${me&&me.rank===i+1&&r.name===me.name?' me':''}"><b>#${i+1}</b><span>${esc(r.name)}</span><span>${r.tier}</span><b>${r.rating}</b><span>${r.w}-${r.l}</span></div>`).join('');
  $('#board').innerHTML=`<div class="r h"><span>#</span><span>Name</span><span>Tier</span><span>Rating</span><span>W-L</span></div>`+(rows||'<div class="r"><span></span><span>No ranked matches yet. Be the first.</span></div>');}
 
-// ---------- match flow
+// ---------- match flow (lockstep)
 function netStart(m){
- const N={side:m.side,tag:m.mid.slice(0,6),mode:m.mode,names:m.names,ratings:m.ratings,fids:m.fids,
-  tick:0,sent:DELAY,acc:0,pend:0,local:{mx:0,mz:0,block:false,charge:false},buf:[[],[]],out:[],outStart:0,lastSend:0,stallT:0,
-  mine:{},host:{},desync:0,hard:0};
- for(let t=0;t<DELAY;t++)N.buf[0][t]=N.buf[1][t]=[0,0,0];
- NET.cur=N;NET.rematch=false;
+ const D=clamp((m.delay|0)||6,2,15);
+ const N={side:m.side,mid:m.mid,tag:String(m.mid).slice(0,6),mode:m.mode,names:m.names,ratings:m.ratings,fids:m.fids,delay:D,
+  tick:0,sent:D,acc:0,pend:0,local:{mx:0,mz:0,block:false,charge:false},buf:[[],[]],acked:D-1,rcv:D-1,lastSend:0,stallT:0,
+  mine:{},host:{},desync:0,hard:0,resent:0,maxStall:0};
+ for(let t=0;t<D;t++)N.buf[0][t]=N.buf[1][t]=[0,0,0];
+ NET.cur=N;NET.last=null;NET.rematch=false;clearInterval(NET.flush);
  const me=m.side,fo=1-me;
  $('#vsA').src=SPR_SRC[m.fids[me]].f;$('#vsB').src=SPR_SRC[m.fids[fo]].f;
  $('#vsAn').textContent=`${m.names[me]} · ${BYID[m.fids[me]].name}`;$('#vsBn').textContent=`${m.names[fo]} · ${BYID[m.fids[fo]].name}`+(m.mode==='ranked'&&m.ratings[fo]?` (${m.ratings[fo]})`:'');
  G=null;$('#hud').classList.add('hide');setControls(false);showOnly('vs');sfx('heavy');
  setTimeout(()=>{if(NET.cur!==N)return;SEED=m.seed|0||1;seeded(()=>startMatch({mode:'online',pid:m.fids[0],oid:m.fids[1],diff:'normal',net:N}));},1400);}
-function netRecv(d){const N=NET.cur;if(!N||d.slice(1,7)!==N.tag)return;let a;try{a=JSON.parse(d.slice(7));}catch(e){return;}
- if(d[0]==='I'){const r=1-N.side;let t=a[0];for(let i=1;i<a.length;i++,t++)if(t>=N.tick)N.buf[r][t]=a[i];}
+// Input packet: 'I' + match tag + [highest tick of yours I hold, first tick in this packet, inputs…]. Every packet repeats
+// whatever the other phone has not confirmed yet, so a lost message never freezes the fight.
+function netSendInputs(N,force){const now=performance.now();if(!force&&now-N.lastSend<SEND_MS)return;
+ const from=Math.max(N.acked+1,N.sent-90);if(from>=N.sent&&!force&&now-N.lastSend<200)return;
+ const a=[N.rcv,from];for(let t=from;t<N.sent;t++)a.push(N.buf[N.side][t]);if(from<N.sent&&from<=N.lastHi)N.resent++;N.lastHi=Math.max(N.lastHi||0,N.sent-1);
+ nsend('I'+N.tag+JSON.stringify(a));N.lastSend=now;}
+function netRecv(d){const N=NET.cur||NET.last;if(!N||d.slice(1,7)!==N.tag)return;let a;try{a=JSON.parse(d.slice(7));}catch(e){return;}
+ if(!Array.isArray(a))return;
+ if(d[0]==='I'){const r=1-N.side;if(a[0]>N.acked)N.acked=a[0]|0;let t=a[1]|0;
+  for(let i=2;i<a.length;i++,t++){const k=a[i];if(t>=N.tick&&N.buf[r][t]===undefined&&Array.isArray(k))N.buf[r][t]=[k[0]|0,clamp(k[1]|0,-100,100),clamp(k[2]|0,-100,100)];}
+  while(N.buf[r][N.rcv+1]!==undefined)N.rcv++;}
  else if(d[0]==='S'&&N.side===1){N.host[a[0]]=a[1];netCheck(N,a[0]);}}
 function snapOf(g){const a=[g.timer,SEED];for(const f of g.fs)a.push(f.x,f.z,f.hp,f.ki,f.guard);return a;}
-// Same code on the same kind of browser gives identical results. A phone on a different browser engine
-// can drift by tiny rounding amounts, so the host sends a checkpoint every 2 seconds and the guest nudges toward it.
+// Checkpoint every 2 seconds: the host sends its numbers and the guest nudges toward them if anything ever drifted.
 function netCheck(N,t){const h=N.host[t],m=N.mine[t];if(!h||!m||!G||G.net!==N)return;delete N.host[t];delete N.mine[t];
  if(h[1]!==m[1])N.hard++;let off=false;for(let i=0;i<h.length;i++)if(i!==1&&Math.abs(h[i]-m[i])>1e-6)off=true;if(!off)return;
  N.desync++;G.timer+=h[0]-m[0];G.fs.forEach((f,k)=>{const o=2+k*5;f.x+=h[o]-m[o];f.z+=h[o+1]-m[o+1];f.hp=clamp(f.hp+h[o+2]-m[o+2],f.hp>0?1:0,f.mhp);f.ki=clamp(f.ki+h[o+3]-m[o+3],0,5);f.guard=clamp(f.guard+h[o+4]-m[o+4],0,100);});}
@@ -1504,22 +1664,23 @@ function applyPkt(f,k){const b=k[0];f.inp.mx=k[1]/100;f.inp.mz=k[2]/100;f.inp.bl
 function netTick(dt){const g=G,N=g.net;
  N.acc=Math.min(N.acc+dt*g.slow,STEP*8);let n=0;
  while(N.acc>=STEP&&n<8&&g.phase!=='done'&&G===g){
-  while(N.sent<=N.tick+DELAY){const L=N.local;let b=N.pend;N.pend=0;if(L.block)b|=64;if(L.charge)b|=128;
-   const k=[b,Math.round(L.mx*100),Math.round(L.mz*100)];N.buf[N.side][N.sent]=k;if(!N.out.length)N.outStart=N.sent;N.out.push(k);N.sent++;}
+  while(N.sent<=N.tick+N.delay){const L=N.local;let b=N.pend;N.pend=0;if(L.block)b|=64;if(L.charge)b|=128;
+   N.buf[N.side][N.sent]=[b,Math.round(L.mx*100),Math.round(L.mz*100)];N.sent++;}
   const k0=N.buf[0][N.tick],k1=N.buf[1][N.tick];if(k0===undefined||k1===undefined)break;
   seeded(()=>{applyPkt(g.fs[0],k0);applyPkt(g.fs[1],k1);step(STEP);});
-  delete N.buf[0][N.tick-60];delete N.buf[1][N.tick-60];
+  delete N.buf[0][N.tick-120];delete N.buf[1][N.tick-120];
   N.tick++;N.acc-=STEP;n++;
   if(N.tick%SYNC_EVERY===0&&G===g){const sn=snapOf(g);if(N.side===0)nsend('S'+N.tag+JSON.stringify([N.tick,sn]));else{N.mine[N.tick]=sn;netCheck(N,N.tick);}}}
- const now=performance.now();
- if(N.out.length&&(now-N.lastSend>=SEND_MS||N.out.length>=4)){nsend('I'+N.tag+JSON.stringify([N.outStart,...N.out]));N.out.length=0;N.lastSend=now;}
- N.stallT=(n===0&&N.acc>=STEP*2)?N.stallT+dt:0;
- $('#netst').classList.toggle('hide',!(N.stallT>.4&&g.phase!=='done'));
- if(N.stallT>12)netFoeLeft('Connection lost.');}
+ netSendInputs(N,false);
+ N.stallT=(n===0&&N.acc>=STEP*2)?N.stallT+dt:0;N.maxStall=Math.max(N.maxStall,N.stallT);
+ const st=N.stallT>.4&&g.phase!=='done';if(st)rmNetState();$('#netst').classList.toggle('hide',!st);
+ if(N.stallT>STALL_LOST)netFoeLeft('Connection lost.');}
 function netMatchEnd(g,won){const N=g.net;$('#netst').classList.add('hide');setControls(false);$('#hud').classList.add('hide');$('#prompt').classList.add('hide');
  const me=g.fs[g.me],fo=me.foe;
- if(N.out.length){nsend('I'+N.tag+JSON.stringify([N.outStart,...N.out]));N.out.length=0;}
- nsend({t:'result',winner:g.fs[0].wins>g.fs[1].wins?0:1});
+ // keep re-sending the last inputs for a few seconds so the other phone can finish the same fight
+ NET.last=N;clearInterval(NET.flush);const t0=performance.now();netSendInputs(N,true);
+ NET.flush=setInterval(()=>{if(N.acked>=N.sent-1||performance.now()-t0>6000||NET.cur){clearInterval(NET.flush);return;}netSendInputs(N,true);},150);
+ if(!RM.code)nsend({t:'result',winner:g.fs[0].wins>g.fs[1].wins?0:1});else RM.stage='results';
  netResults(won?'VICTORY':'DEFEAT',won,`${N.names[g.me]} (${me.def.name}) ${me.wins} - ${fo.wins} ${N.names[1-g.me]} (${fo.def.name}) · ${Math.round(me.stats.dmg)} damage dealt`,N.mode);
  NET.cur=null;}
 function netResults(title,good,sub,mode){
@@ -1528,11 +1689,13 @@ function netResults(title,good,sub,mode){
  const B=mode==='room'?[['Rematch',b=>{nsend({t:'rematch',fid:SEL.pid});b.textContent='Waiting for opponent…';b.disabled=true;}],['Leave room',()=>{nsend({t:'leave'});showOnly('sMenu');}]]
   :[['Find another',()=>netQueue(mode==='ranked'?'ranked':'casual')],['Change fighter',()=>{nsend({t:'leave'});openSelect(mode==='ranked'?'ranked':'casual');}],['Menu',()=>{nsend({t:'leave'});showOnly('sMenu');}]];
  const rb=$('#resB');rb.innerHTML='';B.forEach(([t,fn],i)=>{const b=document.createElement('button');b.type='button';b.className='btn'+(i?' alt sm':'');b.textContent=t;b.onclick=()=>{sfx('ui');fn(b);};rb.appendChild(b);});
- showOnly('sRes');}
+ showOnly('sRes');if(mode==='room'&&RM.theirs)rmRematchCheck();}
 function netFoeLeft(why){
+ const room=!!RM.code||(G&&G.net&&G.net.mode==='room');
  if(G&&G.net&&G.phase!=='done'){const mode=G.net.mode;G.phase='done';NET.cur=null;$('#netst').classList.add('hide');setControls(false);$('#hud').classList.add('hide');$('#prompt').classList.add('hide');$('#cine').classList.add('hide');$('#clash').classList.add('hide');
-  netResults(why?'DISCONNECTED':'YOU WIN',!why,why||'Your opponent left the match.',mode);return;}
- if(!$('#sRes').classList.contains('hide')){const r=$('#resR');r.classList.remove('hide');r.textContent='Your opponent left.';$$('#resB button').forEach(b=>{if(/Rematch|Waiting/.test(b.textContent)){b.disabled=true;b.textContent='Opponent left';}});return;}
+  netResults(why?'DISCONNECTED':'YOU WIN',!why,why?(room?'The connection to your friend was lost. Make a new room to play again.':why):'Your opponent left the match.',mode);
+  if(room){if(RM.code)rmLeave(!why);$$('#resB button').forEach(b=>{if(/Rematch/.test(b.textContent)){b.disabled=true;b.textContent='Opponent left';}});}return;}
+ if(!$('#sRes').classList.contains('hide')){const r=$('#resR');r.classList.remove('hide');r.textContent='Your opponent left.';$$('#resB button').forEach(b=>{if(/Rematch|Waiting/.test(b.textContent)){b.disabled=true;b.textContent='Opponent left';}});if(RM.code)rmLeave(false);return;}
  if(!$('#sWait').classList.contains('hide'))onlineError('Your opponent left.');}
 function netDropped(){if(G&&G.net&&G.phase!=='done'){netFoeLeft('Connection lost.');return;}if(!$('#sWait').classList.contains('hide'))onlineError('closed');}
 
@@ -1542,14 +1705,17 @@ $('#btnName').onclick=()=>{const v=$('#nameIn').value.replace(/[^\w \-.!?]/g,'')
 $('#nameIn').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#btnName').click();});
 $('#codeIn').addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')$('#btnJoin').click();});
 $('#btnNameEdit').onclick=()=>{sfx('ui');askName(null);};
-$('#btnQM').onclick=()=>{sfx('ui');netQueue('casual');};
-$('#btnRoom').onclick=()=>{sfx('ui');NET.mode='room';netGo({t:'room_create',fid:SEL.pid},'Making a room…','');};
-$('#btnJoin').onclick=()=>{const c=$('#codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==4){$('#codeIn').focus();return;}sfx('ui');NET.mode='room';netGo({t:'room_join',code:c,fid:SEL.pid},'Joining room '+c+'…','');};
+$('#btnQM').onclick=()=>{sfx('ui');if(!ladderReady()){soonTile($('#btnQM'));return;}netQueue('casual');};
+$('#btnRoom').onclick=()=>{sfx('ui');NET.mode='room';rmHost();};
+$('#btnJoin').onclick=()=>{const c=$('#codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(c.length!==4){$('#codeIn').focus();return;}sfx('ui');NET.mode='room';NET.invite=null;rmJoin(c);};
 $('#btnCasBack').onclick=()=>{sfx('ui');openSelect('casual');};
-$('#btnCancel').onclick=()=>{sfx('ui');nsend({t:'cancel'});showOnly('sMenu');};
+$('#btnCancel').onclick=()=>{sfx('ui');if(RM.code)rmLeave(true);else nsend({t:'cancel'});NET.cur=null;showOnly('sMenu');};
+$('#btnShare').onclick=()=>{sfx('ui');const url=rmInvite(RM.code),text=`Fight me in Ki Arena! Room code ${RM.code}`;
+ if(navigator.share)navigator.share({title:'Ki Arena',text,url}).catch(()=>{});else{try{navigator.clipboard.writeText(text+' '+url);announce('COPIED','Invite link copied. Paste it to your friend.',1400);}catch(e){}}};
 $('#btnBoard').onclick=async()=>{sfx('ui');$('#boardMe').textContent='Loading…';$('#board').innerHTML='';showOnly('sBoard');
+ if(!ladderReady()){$('#boardMe').textContent='The leaderboard comes with Ranked, which is coming soon.';return;}
  try{await netConnect();nsend({t:'top'});}catch(e){$('#boardMe').innerHTML='Could not reach the online server.'+(HOSTED_URL?` Online runs on <a href="${HOSTED_URL}" target="_blank" rel="noopener" style="color:var(--ki)">${esc(HOSTED_URL)}</a>`:'');}};
-
+try{const q=new URLSearchParams(location.search).get('room');if(q&&/^[A-Za-z0-9]{4}$/.test(q)){NET.invite=q.toUpperCase();$('#codeIn').value=NET.invite;}}catch(e){}
 // ====================================================== TUTORIAL
 const TUT=[
  {t:'Move',pc:'Use <b>W A S D</b> to run around.',ph:'Put your thumb on the <b>left side</b> of the screen and drag to run.',done:T=>T.dist>12},
